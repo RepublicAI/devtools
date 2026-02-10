@@ -42,13 +42,24 @@ class CosmosKey:
         return prefix + x
     
     def get_address(self, prefix: str = "republic") -> str:
-        """Get bech32 encoded address"""
-        pubkey = self.get_compressed_public_key()
-        sha256_hash = hashlib.sha256(pubkey).digest()
-        ripemd160_hash = hashlib.new('ripemd160', sha256_hash).digest()
+        """Get bech32 encoded address using Keccak256 (ethsecp256k1 style)"""
+        # For ethsecp256k1 keys, use Keccak256 instead of SHA256+RIPEMD160
+        try:
+            from Crypto.Hash import keccak
+        except ImportError:
+            raise ImportError("pycryptodome library required. Install with: pip install pycryptodome")
+        
+        # Get uncompressed public key and remove the 0x04 prefix
+        pubkey = self.get_public_key()
+        pubkey_without_prefix = pubkey[1:]  # Remove 0x04 prefix
+        
+        # Use Keccak256 and take last 20 bytes (Ethereum-style address)
+        k = keccak.new(digest_bits=256)
+        k.update(pubkey_without_prefix)
+        address_bytes = k.digest()[-20:]  # Last 20 bytes
         
         # Convert to bech32
-        converted = bech32.convertbits(ripemd160_hash, 8, 5)
+        converted = bech32.convertbits(address_bytes, 8, 5)
         return bech32.bech32_encode(prefix, converted)
     
     def sign(self, message: bytes) -> bytes:
@@ -72,9 +83,9 @@ class RepublicClient:
     
     def __init__(
         self, 
-        rpc_endpoint: str = "http://localhost:26657",
-        chain_id: str = "9001",
-        address_prefix: str = "republic"
+        rpc_endpoint: str = "https://rpc.republicai.io",
+        chain_id: str = "republic-testnet",
+        address_prefix: str = "rai"
     ):
         self.rpc_endpoint = rpc_endpoint.rstrip('/')
         self.chain_id = chain_id
@@ -176,12 +187,12 @@ class RepublicClient:
         target_validator: str,
         execution_image: str,
         verification_image: str,
-        upload_endpoint: str = "http://localhost:8080/upload",
-        fetch_endpoint: str = "http://localhost:8080/result",
-        fee_amount: str = "1000000atest",
-        gas_limit: int = 1000000,
-        fees: str = "1000000000000000atest",
-        memo: str = ""
+        upload_endpoint: str,
+        fetch_endpoint: str,
+        fee_amount: str,
+        gas_limit: int,
+        fees: str,
+        memo: str
     ) -> Dict[str, Any]:
         """
         Submit a compute job to the Republic blockchain

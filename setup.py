@@ -9,6 +9,7 @@ setup(
         "click>=8.0.0",
         "ecdsa>=0.18.0",
         "bech32>=1.2.0",
+        "pycryptodome>=3.15.0",
     ],
     entry_points={
         "console_scripts": [
